@@ -15,6 +15,7 @@ dist-ssr
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
+!.vscode/settings.json
 .idea
 .DS_Store
 *.suo
@@ -33,6 +34,9 @@ dist-ssr
 # Build outputs
 build/
 out/
+android/local.properties
+android/.gradle/
+*.apk
 
 # Coverage directory used by tools like istanbul
 coverage/
@@ -80,6 +84,11 @@ dist
 # Gatsby files
 .cache/
 public
+!public/
+public/*
+!public/simpl.png
+!public/simpl-wordmark.png
+!public/simpl-favicon.png
 
 # Storybook build outputs
 .out

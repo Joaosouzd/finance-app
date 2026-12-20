@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { X, AlertTriangle } from 'lucide-react';
 
 interface ConfirmModalProps {
@@ -60,8 +61,8 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
 
   const styles = getTypeStyles();
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
       {/* Backdrop */}
       <div 
         className="absolute inset-0 bg-black bg-opacity-50 transition-opacity"
@@ -69,15 +70,17 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
       />
       
       {/* Modal */}
-      <div className="relative bg-white rounded-lg shadow-xl max-w-md w-full mx-4 transform transition-all">
+      <div className="relative max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-lg bg-white shadow-xl transform transition-all">
         {/* Header */}
-        <div className={`flex items-center justify-between p-6 border-b ${styles.border}`}>
+        <div className={`flex items-center justify-between gap-3 p-4 border-b sm:p-6 ${styles.border}`}>
           <div className="flex items-center space-x-3">
-            <AlertTriangle className={`h-6 w-6 ${styles.icon}`} />
+            <AlertTriangle className={`h-6 w-6 shrink-0 ${styles.icon}`} />
             <h3 className="text-lg font-semibold text-gray-900">{title}</h3>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Fechar"
             className="text-gray-400 hover:text-gray-600 transition-colors"
           >
             <X className="h-5 w-5" />
@@ -85,19 +88,21 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
         </div>
 
         {/* Content */}
-        <div className="p-6">
-          <p className="text-gray-600 leading-relaxed">{message}</p>
+        <div className="p-4 sm:p-6">
+          <p className="break-words text-gray-600 leading-relaxed">{message}</p>
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end space-x-3 p-6 border-t border-gray-200">
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-gray-200 p-4 sm:p-6">
           <button
+            type="button"
             onClick={onClose}
             className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 transition-colors"
           >
             {cancelText}
           </button>
           <button
+            type="button"
             onClick={handleConfirm}
             className={`px-4 py-2 text-sm font-medium rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 transition-colors ${styles.button}`}
           >
@@ -105,6 +110,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }; 

@@ -1,4 +1,5 @@
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { formatCurrency } from '../utils/helpers';
 
 interface FinancialChartProps {
   data: any[];
@@ -6,10 +7,7 @@ interface FinancialChartProps {
 
 export const FinancialChart = ({ data }: FinancialChartProps) => {
   const formatTooltipValue = (value: number) => {
-    return new Intl.NumberFormat('pt-BR', {
-      style: 'currency',
-      currency: 'BRL',
-    }).format(value);
+    return formatCurrency(value);
   };
 
   return (
@@ -21,14 +19,7 @@ export const FinancialChart = ({ data }: FinancialChartProps) => {
           tick={{ fontSize: 12 }}
         />
         <YAxis 
-          tickFormatter={(value) => 
-            new Intl.NumberFormat('pt-BR', {
-              style: 'currency',
-              currency: 'BRL',
-              minimumFractionDigits: 0,
-              maximumFractionDigits: 0,
-            }).format(value)
-          }
+          tickFormatter={(value) => formatCurrency(value)}
           tick={{ fontSize: 12 }}
         />
         <Tooltip 

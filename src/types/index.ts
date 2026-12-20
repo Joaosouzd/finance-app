@@ -7,6 +7,7 @@ export interface Transaction {
   category: string;
   date: string;
   dueDate?: string;
+  isPaid?: boolean;
   createdAt: string;
 }
 

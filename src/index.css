@@ -5,16 +5,24 @@
 @layer base {
   html {
     font-family: 'Inter', system-ui, sans-serif;
+    min-width: 320px;
+    min-height: 100%;
+    -webkit-text-size-adjust: 100%;
   }
   
   body {
     @apply bg-gray-50 text-gray-900;
+    min-width: 320px;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
   }
 }
 
 @layer components {
   .btn {
-    @apply px-4 py-2 rounded-lg font-medium transition-colors duration-200;
+    @apply min-h-11 px-4 py-2 rounded-lg font-medium transition-colors duration-200;
   }
   
   .btn-primary {
@@ -34,6 +42,133 @@
   }
   
   .input {
-    @apply w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent;
+    @apply w-full px-3 py-2 text-base sm:text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent;
   }
 } 
+
+@media (max-width: 639px) {
+  .card {
+    padding: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+html.dark body,
+html.dark .bg-gray-50 {
+  background-color: #111827 !important;
+  color: #f3f4f6;
+}
+
+html.dark .bg-white {
+  background-color: #1f2937 !important;
+}
+
+html.dark [role='switch'] > span {
+  background-color: #ffffff !important;
+}
+
+html.dark .bg-gray-100 {
+  background-color: #374151 !important;
+}
+
+html.dark .bg-gray-200 {
+  background-color: #4b5563 !important;
+}
+
+html.dark .text-gray-900,
+html.dark .text-gray-800 {
+  color: #f9fafb !important;
+}
+
+html.dark .text-gray-700,
+html.dark .text-gray-600 {
+  color: #d1d5db !important;
+}
+
+html.dark .text-gray-500,
+html.dark .text-gray-400 {
+  color: #9ca3af !important;
+}
+
+html.dark .border-gray-100,
+html.dark .border-gray-200 {
+  border-color: #374151 !important;
+}
+
+html.dark .border-gray-300 {
+  border-color: #4b5563 !important;
+}
+
+html.dark .hover\:bg-gray-50:hover {
+  background-color: #374151 !important;
+}
+
+html.dark .hover\:bg-gray-100:hover,
+html.dark .hover\:bg-gray-200:hover {
+  background-color: #4b5563 !important;
+}
+
+html.dark .bg-primary-50 {
+  background-color: #064e3b !important;
+}
+
+html.dark .text-primary-600,
+html.dark .text-primary-700 {
+  color: #86efac !important;
+}
+
+html.dark .bg-success-50 {
+  background-color: #064e3b !important;
+}
+
+html.dark .text-success-600 {
+  color: #6ee7b7 !important;
+}
+
+html.dark .bg-danger-50 {
+  background-color: #7f1d1d !important;
+}
+
+html.dark .text-danger-600,
+html.dark .text-red-600 {
+  color: #fca5a5 !important;
+}
+
+html.dark input:not([type='color']),
+html.dark select,
+html.dark textarea {
+  border-color: #4b5563;
+  background-color: #1f2937;
+  color: #f9fafb;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #9ca3af;
+}
+
+html.dark .recharts-cartesian-grid line,
+html.dark .recharts-cartesian-axis-line,
+html.dark .recharts-cartesian-axis-tick-line {
+  stroke: #4b5563;
+}
+
+html.dark .recharts-cartesian-axis-tick-value,
+html.dark .recharts-legend-item-text {
+  fill: #d1d5db;
+  color: #d1d5db;
+}

@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { useState } from 'react';
-import { Plus, Edit, Trash2, Palette, Tag, CreditCard, Calendar, BarChart3 } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Plus, Edit, Trash2, Palette, Tag, CreditCard, Calendar, BarChart3, Moon, Sun } from 'lucide-react';
 import { Category, ExpenseType } from '../types';
 import { generateId } from '../utils/helpers';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -8,9 +9,11 @@ import { useFinance } from '../hooks/useFinance';
 
 interface SettingsPageProps {
   onNavigate: (page: string) => void;
+  isDarkTheme: boolean;
+  onThemeChange: (isDarkTheme: boolean) => void;
 }
 
-export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigate }) => {
+export const SettingsPage: React.FC<SettingsPageProps> = ({ isDarkTheme, onThemeChange }) => {
   const finance = useFinance();
   const [showCategoryForm, setShowCategoryForm] = useState(false);
   const [showExpenseTypeForm, setShowExpenseTypeForm] = useState(false);
@@ -95,6 +98,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigate }) => {
         type: categoryForm.type,
         color: categoryForm.color,
       });
+      setShowCategoryForm(false);
       setEditingCategory(null);
       setCategoryForm({ name: '', type: 'expense', color: '#3b82f6' });
     }
@@ -107,6 +111,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigate }) => {
         description: expenseTypeForm.description.trim(),
         color: expenseTypeForm.color,
       });
+      setShowExpenseTypeForm(false);
       setEditingExpenseType(null);
       setExpenseTypeForm({ name: '', description: '', color: '#3b82f6' });
     }
@@ -149,24 +154,39 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigate }) => {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Configurações</h1>
-          <p className="text-gray-600">Gerencie categorias e tipos de despesa</p>
-        </div>
+      <div className="-mx-3 -mt-3 mb-4 flex h-24 items-center justify-center px-4 sm:-mx-5 sm:-mt-5 lg:-mx-6 md:hidden">
+        <img src="/simpl-wordmark.png" alt="Simpl" className="max-h-16 w-28 translate-y-[9px] object-contain" />
       </div>
+      <section className="card flex flex-col gap-4 md:!mt-0 sm:flex-row sm:items-center sm:justify-between" aria-labelledby="theme-setting-title">
+        <div className="flex items-start gap-3">
+          {isDarkTheme ? <Moon className="mt-0.5 h-5 w-5 text-primary-600" aria-hidden="true" /> : <Sun className="mt-0.5 h-5 w-5 text-primary-600" aria-hidden="true" />}
+          <div>
+            <h2 id="theme-setting-title" className="font-semibold text-gray-900">Tema escuro</h2>
+            <p className="text-sm text-gray-600">Ative uma aparência escura em todas as telas do app.</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={isDarkTheme}
+          aria-label="Ativar tema escuro"
+          onClick={() => onThemeChange(!isDarkTheme)}
+          className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 ${isDarkTheme ? 'bg-primary-600' : 'bg-gray-300'}`}
+        >
+          <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${isDarkTheme ? 'translate-x-6' : 'translate-x-1'}`} />
+        </button>
+      </section>
 
       {/* Categories Section */}
       <div className="card">
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex flex-col items-stretch justify-between gap-4 mb-6 sm:flex-row sm:items-center">
           <h2 className="text-lg font-semibold text-gray-900 flex items-center">
             <Tag className="h-5 w-5 mr-2" />
             Categorias
           </h2>
           <button
             onClick={() => openCategoryForm()}
-            className="btn btn-primary flex items-center"
+              className="btn btn-primary flex w-full items-center justify-center sm:w-auto"
           >
             <Plus className="h-4 w-4 mr-2" />
             Nova Categoria
@@ -179,7 +199,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigate }) => {
           {incomeCategories.map((category: Category) => (
             <div
               key={category.id}
-              className="flex items-center justify-between p-3 bg-white border border-gray-200 rounded-lg"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white p-3"
             >
               <div className="flex items-center">
                 <div
@@ -243,7 +263,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigate }) => {
           {expenseCategories.map((category: Category) => (
             <div
               key={category.id}
-              className="flex items-center justify-between p-3 bg-white border border-gray-200 rounded-lg"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white p-3"
             >
               <div className="flex items-center">
                 <div
@@ -273,14 +293,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigate }) => {
 
       {/* Expense Types Section */}
       <div className="card">
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex flex-col items-stretch justify-between gap-4 mb-6 sm:flex-row sm:items-center">
           <h2 className="text-lg font-semibold text-gray-900 flex items-center">
             <CreditCard className="h-5 w-5 mr-2" />
             Tipos de Despesa
           </h2>
           <button
             onClick={() => openExpenseTypeForm()}
-            className="btn btn-primary flex items-center"
+              className="btn btn-primary flex w-full items-center justify-center sm:w-auto"
           >
             <Plus className="h-4 w-4 mr-2" />
             Novo Tipo
@@ -292,19 +312,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigate }) => {
           {finance.expenseTypes.map((expenseType: ExpenseType) => (
             <div
               key={expenseType.id}
-              className="flex items-center justify-between p-3 bg-white border border-gray-200 rounded-lg"
+              className={`flex ${editingExpenseType?.id === expenseType.id ? 'flex-wrap' : 'h-20'} items-center gap-3 rounded-lg border border-gray-200 bg-white p-3`}
             >
-              <div className="flex items-center">
+              <div className="flex min-w-0 flex-1 items-center">
                 <div
                   className="w-4 h-4 rounded-full mr-3"
                   style={{ backgroundColor: expenseType.color }}
                 />
-                <div>
-                  <span className="font-medium text-gray-900">{expenseType.name}</span>
-                  <p className="text-sm text-gray-600">{expenseType.description}</p>
+                <div className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-gray-900">{expenseType.name}</span>
+                  <p className="truncate text-sm text-gray-600">{expenseType.description}</p>
                 </div>
               </div>
-              <div className="flex space-x-2">
+              <div className="ml-auto flex shrink-0 items-center justify-end gap-2">
                 {editingExpenseType?.id === expenseType.id ? (
                   <>
                     <input
@@ -340,14 +360,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigate }) => {
                   <>
                     <button
                       onClick={() => handleEditExpenseType(expenseType)}
-                      className="text-gray-400 hover:text-gray-600"
+                      className="flex h-9 w-9 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600"
                       title="Editar tipo de despesa"
                     >
                       <Edit className="h-4 w-4" />
                     </button>
                     <button
                       onClick={() => handleDeleteExpenseType(expenseType)}
-                      className="text-gray-400 hover:text-danger-600"
+                      className="flex h-9 w-9 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-danger-600"
                       title="Excluir tipo de despesa"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -378,9 +398,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigate }) => {
       />
 
       {/* Category Form Modal */}
-      {showCategoryForm && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-lg p-6 w-full max-w-md">
+      {showCategoryForm && createPortal(
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black bg-opacity-50 transition-opacity"
+            onClick={() => {
+              setShowCategoryForm(false);
+              setEditingCategory(null);
+              setCategoryForm({ name: '', type: 'expense', color: '#3b82f6' });
+            }}
+          />
+          <div className="relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-lg bg-white p-5 shadow-xl sm:p-6">
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-xl font-semibold text-gray-900">
                 {editingCategory ? 'Editar Categoria' : 'Nova Categoria'}
@@ -462,6 +490,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigate }) => {
                   {editingCategory ? 'Atualizar' : 'Adicionar'}
                 </button>
                 <button
+                  type="button"
                   onClick={() => {
                     setShowCategoryForm(false);
                     setEditingCategory(null);
@@ -474,13 +503,22 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigate }) => {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
       {/* Expense Type Form Modal */}
-      {showExpenseTypeForm && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-lg p-6 w-full max-w-md">
+      {showExpenseTypeForm && createPortal(
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black bg-opacity-50 transition-opacity"
+            onClick={() => {
+              setShowExpenseTypeForm(false);
+              setEditingExpenseType(null);
+              setExpenseTypeForm({ name: '', description: '', color: '#3b82f6' });
+            }}
+          />
+          <div className="relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-lg bg-white p-5 shadow-xl sm:p-6">
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-xl font-semibold text-gray-900">
                 {editingExpenseType ? 'Editar Tipo de Despesa' : 'Novo Tipo de Despesa'}
@@ -545,6 +583,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigate }) => {
                   {editingExpenseType ? 'Atualizar' : 'Adicionar'}
                 </button>
                 <button
+                  type="button"
                   onClick={() => {
                     setShowExpenseTypeForm(false);
                     setEditingExpenseType(null);
@@ -557,7 +596,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onNavigate }) => {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

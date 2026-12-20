@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Transaction, Deadline, Category, FinancialSummary, ExpenseType } from '../types';
-import { storage } from '../utils/storage';
+import { FinanceFilters, storage, TransactionTypeFilter } from '../utils/storage';
 import { calculateFinancialSummary, generateId } from '../utils/helpers';
 
 export const useFinance = () => {
@@ -16,9 +16,16 @@ export const useFinance = () => {
     overdueDeadlines: 0,
   });
 
-  // Filtros
-  const [selectedYear, setSelectedYear] = useState<number | null>(null);
-  const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
+  // Preserve filter choices across page changes and app restarts.
+  const [initialFilters] = useState(() => storage.getFinanceFilters());
+  const [selectedYear, setSelectedYear] = useState<number | null>(initialFilters.selectedYear);
+  const [selectedMonth, setSelectedMonth] = useState<number | null>(initialFilters.selectedMonth);
+  const [transactionTypeFilter, setTransactionTypeFilter] = useState<TransactionTypeFilter>(initialFilters.transactionType);
+
+  useEffect(() => {
+    const filters: FinanceFilters = { selectedYear, selectedMonth, transactionType: transactionTypeFilter };
+    storage.saveFinanceFilters(filters);
+  }, [selectedYear, selectedMonth, transactionTypeFilter]);
 
   // Load data from localStorage on mount
   useEffect(() => {
@@ -270,7 +277,8 @@ export const useFinance = () => {
   const getAvailableYears = useCallback(() => {
     const years = new Set<number>();
     transactions.forEach(transaction => {
-      const year = new Date(transaction.date).getFullYear();
+      const year = new Date(`${transaction.date.slice(0, 10)}T00:00:00`).getFullYear();
+      if (!Number.isFinite(year)) return;
       years.add(year);
     });
     return Array.from(years).sort((a, b) => b - a); // Ordem decrescente (mais recente primeiro)
@@ -278,28 +286,24 @@ export const useFinance = () => {
 
   // Obter meses disponíveis para o ano selecionado
   const getAvailableMonths = useCallback(() => {
-    if (!selectedYear) return [];
+    
     
     const months = new Set<number>();
     transactions.forEach(transaction => {
-      const transactionDate = new Date(transaction.date);
-      if (transactionDate.getFullYear() === selectedYear) {
+      const transactionDate = new Date(`${transaction.date.slice(0, 10)}T00:00:00`);
+      if (!Number.isFinite(transactionDate.getTime())) return;
+      if (selectedYear === null || transactionDate.getFullYear() === selectedYear) {
         months.add(transactionDate.getMonth());
       }
     });
-    
-    // Retornar todos os meses do ano se não há transações específicas
-    if (months.size === 0) {
-      return Array.from({ length: 12 }, (_, i) => i);
-    }
-    
     return Array.from(months).sort((a, b) => a - b); // Ordem crescente
   }, [transactions, selectedYear]);
 
   // Transações filtradas por ano e mês
   const filteredTransactions = useCallback(() => {
     return transactions.filter(transaction => {
-      const transactionDate = new Date(transaction.date);
+      const transactionDate = new Date(`${transaction.date.slice(0, 10)}T00:00:00`);
+      if (!Number.isFinite(transactionDate.getTime())) return false;
       const transactionYear = transactionDate.getFullYear();
       const transactionMonth = transactionDate.getMonth();
       
@@ -320,7 +324,8 @@ export const useFinance = () => {
   // Deadlines filtradas por ano e mês
   const filteredDeadlines = useCallback(() => {
     return deadlines.filter(deadline => {
-      const deadlineDate = new Date(deadline.dueDate);
+      const deadlineDate = new Date(`${deadline.dueDate.slice(0, 10)}T00:00:00`);
+      if (!Number.isFinite(deadlineDate.getTime())) return false;
       const deadlineYear = deadlineDate.getFullYear();
       const deadlineMonth = deadlineDate.getMonth();
       
@@ -399,9 +404,9 @@ export const useFinance = () => {
       monthlyMap.set(month, { income: 0, expenses: 0, balance: 0 });
     }
 
-    // Processar transações
-    transactions.forEach(transaction => {
-      const date = new Date(transaction.date);
+    // Processar transações do período selecionado
+    filteredTransactions().forEach(transaction => {
+      const date = new Date(`${transaction.date.slice(0, 10)}T00:00:00`);
       const month = date.getMonth();
       const current = monthlyMap.get(month) || { income: 0, expenses: 0, balance: 0 };
       
@@ -424,7 +429,7 @@ export const useFinance = () => {
         expenses: data.expenses,
         balance: data.balance,
       }));
-  }, [transactions]);
+  }, [filteredTransactions]);
 
   return {
     transactions,
@@ -450,6 +455,13 @@ export const useFinance = () => {
     setSelectedYear,
     selectedMonth,
     setSelectedMonth,
+    transactionTypeFilter,
+    setTransactionTypeFilter,
+    clearFilters: () => {
+      setSelectedYear(null);
+      setSelectedMonth(null);
+      setTransactionTypeFilter('all');
+    },
 
     // Funções de filtro
     getAvailableYears,

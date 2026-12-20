@@ -5,7 +5,17 @@ const STORAGE_KEYS = {
   DEADLINES: 'deadlines',
   CATEGORIES: 'categories',
   EXPENSE_TYPES: 'expenseTypes',
+  FINANCE_FILTERS: 'financeFilters',
+  THEME: 'financeTheme',
 };
+
+export type TransactionTypeFilter = 'all' | 'income' | 'expense';
+
+export interface FinanceFilters {
+  selectedYear: number | null;
+  selectedMonth: number | null;
+  transactionType: TransactionTypeFilter;
+}
 
 // Default categories
 const DEFAULT_CATEGORIES: Category[] = [
@@ -52,6 +62,63 @@ const DEFAULT_EXPENSE_TYPES: ExpenseType[] = [
 ];
 
 export const storage = {
+  getTheme: (): 'light' | 'dark' => {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.THEME) === 'dark' ? 'dark' : 'light';
+    } catch (error) {
+      console.error('Error loading theme preference:', error);
+      return 'light';
+    }
+  },
+
+  setTheme: (theme: 'light' | 'dark'): void => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.THEME, theme);
+    } catch (error) {
+      console.error('Error saving theme preference:', error);
+    }
+  },
+
+  getFinanceFilters: (): FinanceFilters => {
+    const defaults: FinanceFilters = {
+      selectedYear: null,
+      selectedMonth: null,
+      transactionType: 'all',
+    };
+
+    try {
+      const stored = localStorage.getItem(STORAGE_KEYS.FINANCE_FILTERS);
+      if (!stored) return defaults;
+
+      const parsed = JSON.parse(stored) as Partial<FinanceFilters>;
+      return {
+        selectedYear: typeof parsed.selectedYear === 'number' && Number.isFinite(parsed.selectedYear) && parsed.selectedYear > 0
+          ? parsed.selectedYear
+          : null,
+        selectedMonth: typeof parsed.selectedMonth === 'number'
+            && Number.isInteger(parsed.selectedMonth)
+            && parsed.selectedMonth >= 0
+            && parsed.selectedMonth <= 11
+          ? parsed.selectedMonth
+          : null,
+        transactionType: parsed.transactionType === 'income' || parsed.transactionType === 'expense'
+          ? parsed.transactionType
+          : 'all',
+      };
+    } catch (error) {
+      console.error('Error loading finance filters:', error);
+      return defaults;
+    }
+  },
+
+  saveFinanceFilters: (filters: FinanceFilters): void => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.FINANCE_FILTERS, JSON.stringify(filters));
+    } catch (error) {
+      console.error('Error saving finance filters:', error);
+    }
+  },
+
   // Transaction methods
   getTransactions: (): Transaction[] => {
     try {
@@ -287,6 +354,7 @@ export const storage = {
       localStorage.removeItem(STORAGE_KEYS.DEADLINES);
       localStorage.removeItem(STORAGE_KEYS.CATEGORIES);
       localStorage.removeItem(STORAGE_KEYS.EXPENSE_TYPES);
+      localStorage.removeItem(STORAGE_KEYS.FINANCE_FILTERS);
     } catch (error) {
       console.error('Error clearing storage:', error);
     }

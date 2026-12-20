@@ -8,10 +8,10 @@ export default {
     extend: {
       colors: {
         primary: {
-          50: '#eff6ff',
-          500: '#3b82f6',
-          600: '#2563eb',
-          700: '#1d4ed8',
+          50: '#e6f4ec',
+          500: '#008C3D',
+          600: '#007a35',
+          700: '#00682e',
         },
         success: {
           50: '#f0fdf4',

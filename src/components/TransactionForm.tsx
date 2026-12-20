@@ -1,12 +1,17 @@
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Transaction, Category, ExpenseType } from '../types';
+import { CurrencyInput } from './CurrencyInput';
+import { formatDate } from '../utils/helpers';
+
+export type TransactionFormSubmission = Omit<Transaction, 'id' | 'createdAt'> & { recurrenceCount?: number };
 
 interface TransactionFormProps {
   transaction?: Transaction;
   categories: Category[];
   expenseTypes: ExpenseType[];
-  onSubmit: (transaction: Omit<Transaction, 'id' | 'createdAt'>) => void;
+  onSubmit: (transaction: TransactionFormSubmission) => void;
   onCancel: () => void;
 }
 
@@ -31,6 +36,13 @@ const DatePicker = ({ value, onChange, placeholder, minDate, maxDate, error }: D
     'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
   ];
 
+  const toLocalDateString = (date: Date) => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
   const formatDate = (dateString: string) => {
     if (!dateString) return '';
     const date = new Date(dateString + 'T00:00:00');
@@ -47,17 +59,17 @@ const DatePicker = ({ value, onChange, placeholder, minDate, maxDate, error }: D
 
   const isDateDisabled = (day: number) => {
     const date = new Date(currentDate.getFullYear(), currentDate.getMonth(), day);
-    const dateString = date.toISOString().split('T')[0];
-    
+    const dateString = toLocalDateString(date);
+
     if (minDate && dateString < minDate) return true;
     if (maxDate && dateString > maxDate) return true;
-    
+
     return false;
   };
 
   const handleDateSelect = (day: number) => {
     const selectedDate = new Date(currentDate.getFullYear(), currentDate.getMonth(), day);
-    const dateString = selectedDate.toISOString().split('T')[0];
+    const dateString = toLocalDateString(selectedDate);
     onChange(dateString);
     setIsOpen(false);
   };
@@ -94,12 +106,13 @@ const DatePicker = ({ value, onChange, placeholder, minDate, maxDate, error }: D
 
     // Dias do mês
     for (let day = 1; day <= daysInMonth; day++) {
-      const isSelected = value === new Date(currentDate.getFullYear(), currentDate.getMonth(), day).toISOString().split('T')[0];
+      const isSelected = value === toLocalDateString(new Date(currentDate.getFullYear(), currentDate.getMonth(), day));
       const isDisabled = isDateDisabled(day);
-      
+
       days.push(
         <button
           key={day}
+          type="button"
           onClick={(e) => {
             e.stopPropagation();
             if (!isDisabled) {
@@ -125,7 +138,7 @@ const DatePicker = ({ value, onChange, placeholder, minDate, maxDate, error }: D
 
   return (
     <div className="relative">
-      <div 
+      <div
         className={`input w-full pr-10 flex items-center justify-between cursor-pointer ${error ? 'border-red-500' : ''}`}
         onClick={handleToggle}
       >
@@ -138,16 +151,17 @@ const DatePicker = ({ value, onChange, placeholder, minDate, maxDate, error }: D
       {isOpen && (
         <>
           {/* Overlay para fechar quando clicar fora */}
-          <div 
-            className="fixed inset-0 z-40" 
+          <div
+            className="fixed inset-0 z-40"
             onClick={handleOverlayClick}
           />
-          
+
           {/* Popup do calendário */}
           <div className="absolute bottom-full left-0 mb-2 bg-white border border-gray-200 rounded-xl shadow-xl z-50 p-4 max-w-[280px] w-full">
             {/* Header do calendário */}
             <div className="flex items-center justify-between mb-4">
               <button
+                type="button"
                 onClick={prevMonth}
                 className="p-1 hover:bg-gray-100 rounded transition-colors"
               >
@@ -157,6 +171,7 @@ const DatePicker = ({ value, onChange, placeholder, minDate, maxDate, error }: D
                 {monthNames[currentDate.getMonth()]} {currentDate.getFullYear()}
               </h3>
               <button
+                type="button"
                 onClick={nextMonth}
                 className="p-1 hover:bg-gray-100 rounded transition-colors"
               >
@@ -181,10 +196,11 @@ const DatePicker = ({ value, onChange, placeholder, minDate, maxDate, error }: D
             {/* Botão de hoje */}
             <div className="mt-3 pt-3 border-t border-gray-200">
               <button
+                type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  const today = new Date().toISOString().split('T')[0];
-                  if (!isDateDisabled(new Date().getDate())) {
+                  const today = toLocalDateString(new Date());
+                  if ((!minDate || today >= minDate) && (!maxDate || today <= maxDate)) {
                     onChange(today);
                     setIsOpen(false);
                   }
@@ -201,12 +217,12 @@ const DatePicker = ({ value, onChange, placeholder, minDate, maxDate, error }: D
   );
 };
 
-export const TransactionForm = ({ 
-  transaction, 
-  categories, 
+export const TransactionForm = ({
+  transaction,
+  categories,
   expenseTypes,
-  onSubmit, 
-  onCancel 
+  onSubmit,
+  onCancel
 }: TransactionFormProps) => {
   const [formData, setFormData] = useState({
     description: transaction?.description || '',
@@ -217,34 +233,11 @@ export const TransactionForm = ({
     date: transaction?.date || '',
     dueDate: transaction?.dueDate || '',
     hasDueDate: !!transaction?.dueDate,
+    isRecurring: false,
+    recurrenceCount: 2,
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
-
-  // Função para formatar valor para moeda brasileira
-  const formatCurrency = (value: number): string => {
-    return new Intl.NumberFormat('pt-BR', {
-      style: 'currency',
-      currency: 'BRL',
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(value);
-  };
-
-  // Função para converter string formatada de volta para número
-  const parseCurrency = (value: string): number => {
-    // Remove todos os caracteres não numéricos exceto vírgula e ponto
-    const cleanValue = value.replace(/[^\d,.-]/g, '');
-    // Substitui vírgula por ponto para conversão
-    const numericValue = cleanValue.replace(',', '.');
-    return parseFloat(numericValue) || 0;
-  };
-
-  // Função para formatar valor para exibição
-  const formatDisplayValue = (value: number): string => {
-    if (value === 0) return '';
-    return formatCurrency(value);
-  };
 
   useEffect(() => {
     if (transaction) {
@@ -257,6 +250,8 @@ export const TransactionForm = ({
         date: transaction.date,
         dueDate: transaction.dueDate || '',
         hasDueDate: !!transaction.dueDate,
+        isRecurring: false,
+        recurrenceCount: 2,
       });
     }
   }, [transaction]);
@@ -288,10 +283,14 @@ export const TransactionForm = ({
     if (formData.hasDueDate && formData.dueDate && formData.date) {
       const transactionDate = new Date(formData.date + 'T00:00:00');
       const dueDate = new Date(formData.dueDate + 'T00:00:00');
-      
+
       if (dueDate < transactionDate) {
         newErrors.dueDate = 'Data de vencimento deve ser igual ou posterior à data da transação';
       }
+    }
+
+    if (formData.isRecurring && (!Number.isInteger(formData.recurrenceCount) || formData.recurrenceCount < 1 || formData.recurrenceCount > 600)) {
+      newErrors.recurrenceCount = 'Informe uma quantidade entre 1 e 600';
     }
 
     setErrors(newErrors);
@@ -300,12 +299,12 @@ export const TransactionForm = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!validateForm()) {
       return;
     }
 
-    const transactionData: Omit<Transaction, 'id' | 'createdAt'> = {
+    const transactionData: TransactionFormSubmission = {
       description: formData.description.trim(),
       amount: formData.amount,
       type: formData.type as 'income' | 'expense',
@@ -313,6 +312,7 @@ export const TransactionForm = ({
       category: formData.category,
       date: formData.date,
       dueDate: formData.hasDueDate ? formData.dueDate : undefined,
+      recurrenceCount: formData.isRecurring ? formData.recurrenceCount : 1,
     };
 
     onSubmit(transactionData);
@@ -322,26 +322,17 @@ export const TransactionForm = ({
     setFormData(prev => ({
       ...prev,
       type,
-      expenseType: type === 'expense' ? 'normal' as const : 'normal' as const,
+      category: prev.type === type ? prev.category : '',
+      expenseType: 'normal',
     }));
   };
 
   const handleDateChange = (date: string) => {
-    setFormData(prev => {
-      const newData = { ...prev, date };
-      
-      // Se tem data de vencimento e a nova data da transação é posterior à data de vencimento
-      if (prev.hasDueDate && prev.dueDate) {
-        const transactionDate = new Date(date + 'T00:00:00');
-        const dueDate = new Date(prev.dueDate + 'T00:00:00');
-        
-        if (transactionDate > dueDate) {
-          newData.dueDate = date; // Atualiza a data de vencimento para a data da transação
-        }
-      }
-      
-      return newData;
-    });
+    setFormData(prev => ({
+      ...prev,
+      date,
+      dueDate: prev.hasDueDate ? date : prev.dueDate,
+    }));
   };
 
   const getFilteredCategories = () => {
@@ -353,16 +344,22 @@ export const TransactionForm = ({
     return expenseType?.color || '#6b7280';
   };
 
-  return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-      <div className="bg-white rounded-lg p-6 w-full max-w-md max-h-[90vh] overflow-y-auto">
-        <div className="flex justify-between items-center mb-6">
-          <h2 className="text-xl font-semibold text-gray-900">
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+      <div
+        className="absolute inset-0 bg-black bg-opacity-50 transition-opacity"
+        onClick={onCancel}
+      />
+      <div className="relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-lg bg-white p-5 shadow-xl sm:p-6">
+        <div className="relative mb-6 flex items-center justify-center px-8">
+          <h2 className="text-center text-xl font-semibold text-gray-900">
             {transaction ? 'Editar Transação' : 'Nova Transação'}
           </h2>
           <button
+            type="button"
             onClick={onCancel}
-            className="text-gray-400 hover:text-gray-600"
+            className="absolute right-0 text-gray-400 hover:text-gray-600 transition-colors"
+            aria-label="Fechar formulário"
           >
             <X className="h-6 w-6" />
           </button>
@@ -372,14 +369,14 @@ export const TransactionForm = ({
           {/* Description */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
-              Descrição *
+              Descrição
             </label>
             <input
               type="text"
               value={formData.description}
               onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
               className={`input w-full ${errors.description ? 'border-red-500' : ''}`}
-              placeholder="Ex: Salário, Aluguel, Compras..."
+              placeholder="Ex.: Salário, aluguel, compras"
             />
             {errors.description && (
               <p className="text-red-500 text-sm mt-1">{errors.description}</p>
@@ -389,14 +386,13 @@ export const TransactionForm = ({
           {/* Amount */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
-              Valor *
+              Valor
             </label>
-            <input
-              type="text"
-              value={formatDisplayValue(formData.amount)}
-              onChange={(e) => setFormData(prev => ({ ...prev, amount: parseCurrency(e.target.value) }))}
+            <CurrencyInput
+              value={formData.amount}
+              onChange={(amount) => setFormData(prev => ({ ...prev, amount }))}
               className={`input w-full ${errors.amount ? 'border-red-500' : ''}`}
-              placeholder="R$ 0,00"
+              placeholder="R$ 0"
             />
             {errors.amount && (
               <p className="text-red-500 text-sm mt-1">{errors.amount}</p>
@@ -406,7 +402,7 @@ export const TransactionForm = ({
           {/* Type */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
-              Tipo *
+              Tipo
             </label>
             <div className="flex space-x-2">
               <button
@@ -442,8 +438,8 @@ export const TransactionForm = ({
               </label>
               <select
                 value={formData.expenseType}
-                onChange={(e) => setFormData(prev => ({ 
-                  ...prev, 
+                onChange={(e) => setFormData(prev => ({
+                  ...prev,
                   expenseType: e.target.value as 'normal' | 'reserva' | 'devolucao'
                 }))}
                 className="input w-full"
@@ -471,7 +467,7 @@ export const TransactionForm = ({
           {/* Category */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
-              Categoria *
+              Categoria
             </label>
             <select
               value={formData.category}
@@ -493,7 +489,7 @@ export const TransactionForm = ({
           {/* Date */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
-              Data *
+              Data
             </label>
             <DatePicker
               value={formData.date}
@@ -516,10 +512,10 @@ export const TransactionForm = ({
                 type="checkbox"
                 id="hasDueDate"
                 checked={formData.hasDueDate}
-                onChange={(e) => setFormData(prev => ({ 
-                  ...prev, 
+                onChange={(e) => setFormData(prev => ({
+                  ...prev,
                   hasDueDate: e.target.checked,
-                  dueDate: ''
+                  dueDate: e.target.checked ? prev.date : ''
                 }))}
                 className="mr-2"
               />
@@ -527,28 +523,47 @@ export const TransactionForm = ({
                 Tem data de vencimento
               </label>
             </div>
-            
+
             {formData.hasDueDate && (
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Data de Vencimento *
-                </label>
-                <DatePicker
-                  value={formData.dueDate}
-                  onChange={(date) => setFormData(prev => ({ ...prev, dueDate: date }))}
-                  placeholder="Selecione uma data"
-                  minDate={formData.date}
-                  error={!!errors.dueDate}
-                />
-                {errors.dueDate && (
-                  <p className="text-red-500 text-sm mt-1">{errors.dueDate}</p>
-                )}
-                <p className="text-xs text-gray-500 mt-1">
-                  Selecione uma data igual ou posterior à data da transação
-                </p>
-              </div>
+              <p className="text-xs text-gray-500">
+                Vencimento definido para {formData.dueDate ? formatDate(formData.dueDate) : 'a data da transação'}.
+              </p>
             )}
           </div>
+
+          {!transaction && <div className="space-y-2">
+            <div className="flex items-center">
+              <input
+                type="checkbox"
+                id="isRecurring"
+                checked={formData.isRecurring}
+                onChange={(e) => setFormData((prev) => ({ ...prev, isRecurring: e.target.checked }))}
+                className="mr-2"
+              />
+              <label htmlFor="isRecurring" className="text-sm font-medium text-gray-700">
+                Transação recorrente
+              </label>
+            </div>
+            {formData.isRecurring && <div>
+              <label htmlFor="recurrenceCount" className="mb-1 block text-sm font-medium text-gray-700">
+                Quantidade de lançamentos
+              </label>
+              <input
+                id="recurrenceCount"
+                type="number"
+                min="1"
+                max="600"
+                step="1"
+                value={formData.recurrenceCount}
+                onChange={(e) => setFormData((prev) => ({ ...prev, recurrenceCount: Number(e.target.value) }))}
+                className={`input w-full ${errors.recurrenceCount ? 'border-red-500' : ''}`}
+              />
+              {errors.recurrenceCount && <p className="mt-1 text-sm text-red-500">{errors.recurrenceCount}</p>}
+              <p className="mt-1 text-xs text-gray-500">
+                Os lançamentos serão criados agora, avançando um mês a cada ocorrência.
+              </p>
+            </div>}
+          </div>}
 
           {/* Submit Buttons */}
           <div className="flex space-x-3 pt-4">
@@ -568,6 +583,7 @@ export const TransactionForm = ({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
-}; 
+};

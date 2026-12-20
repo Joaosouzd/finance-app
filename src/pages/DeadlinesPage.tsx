@@ -1,10 +1,12 @@
 import * as React from 'react';
 import { useState } from 'react';
-import { Plus, Edit, Trash2, AlertTriangle, Calendar, DollarSign, CheckCircle, Clock, TrendingDown } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Plus, Edit, Trash2, AlertTriangle, Calendar, DollarSign, CheckCircle, Clock, TrendingDown, TrendingUp } from 'lucide-react';
 import { useFinance } from '../hooks/useFinance';
 import { Deadline, Transaction, Category } from '../types';
 import { formatDate, formatCurrency } from '../utils/helpers';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { CurrencyInput } from '../components/CurrencyInput';
 
 interface DeadlinesPageProps {
   onNavigate: (page: string) => void;
@@ -30,30 +32,39 @@ export const DeadlinesPage: React.FC<DeadlinesPageProps> = ({ onNavigate }) => {
   };
 
   const currentMonth = getCurrentMonth();
+  const hasManualDateFilter = finance.selectedYear !== null || finance.selectedMonth !== null;
+  const deadlinesYear = hasManualDateFilter ? finance.selectedYear : currentMonth.year;
+  const deadlinesMonth = hasManualDateFilter ? finance.selectedMonth : currentMonth.month;
+  const periodLabel = finance.selectedYear !== null && finance.selectedMonth !== null
+    ? `${monthNames[finance.selectedMonth]} ${finance.selectedYear}`
+    : finance.selectedYear !== null
+      ? `Ano ${finance.selectedYear}`
+      : finance.selectedMonth !== null
+        ? `${monthNames[finance.selectedMonth]} (todos os anos)`
+        : `${monthNames[currentMonth.month]} ${currentMonth.year}`;
 
-  // Obter prazos apenas do mês atual
   const getDeadlines = () => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    
     const deadlines = finance.transactions
-      .filter((t: any) => t.dueDate)
-      .map((t: any) => ({
-        id: t.id,
-        description: t.description,
-        amount: t.amount,
-        type: t.type,
-        dueDate: t.dueDate,
-        category: t.category,
-        expenseType: t.expenseType
+      .filter((transaction: Transaction) => transaction.dueDate)
+      .map((transaction: Transaction) => ({
+        id: transaction.id,
+        description: transaction.description,
+        amount: transaction.amount,
+        type: transaction.type,
+        dueDate: transaction.dueDate!,
+        category: transaction.category,
+        expenseType: transaction.expenseType,
+        transactionId: transaction.id,
+        isPaid: transaction.isPaid ?? false,
       }))
-      .filter((d: any) => {
-        const dueDate = new Date(d.dueDate + 'T00:00:00');
-        // Mostrar apenas prazos do mês atual
-        return dueDate.getFullYear() === currentMonth.year && 
-               dueDate.getMonth() === currentMonth.month;
+      .filter((deadline) => {
+        const dueDate = new Date(`${deadline.dueDate.slice(0, 10)}T00:00:00`);
+        if (!Number.isFinite(dueDate.getTime())) return false;
+        if (deadlinesYear !== null && dueDate.getFullYear() !== deadlinesYear) return false;
+        if (deadlinesMonth !== null && dueDate.getMonth() !== deadlinesMonth) return false;
+        return true;
       })
-      .sort((a: any, b: any) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
+      .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
 
     return deadlines;
   };
@@ -65,22 +76,23 @@ export const DeadlinesPage: React.FC<DeadlinesPageProps> = ({ onNavigate }) => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     
-    const total = deadlines.length;
-    const pending = deadlines.filter((d: any) => new Date(d.dueDate + 'T00:00:00') >= today).length;
-    const overdue = deadlines.filter((d: any) => new Date(d.dueDate + 'T00:00:00') < today).length;
-    const dueToday = deadlines.filter((d: any) => {
+    const unpaid = deadlines.filter((d: any) => !(d.type === 'expense' && d.isPaid));
+    const paid = deadlines.filter((d: any) => d.type === 'expense' && d.isPaid).length;
+    const pending = unpaid.filter((d: any) => new Date(d.dueDate + 'T00:00:00') >= today).length;
+    const overdue = unpaid.filter((d: any) => new Date(d.dueDate + 'T00:00:00') < today).length;
+    const dueToday = unpaid.filter((d: any) => {
       const dueDate = new Date(d.dueDate + 'T00:00:00');
       return dueDate.getTime() === today.getTime();
     }).length;
     
-    const dueSoon = deadlines.filter((d: any) => {
+    const dueSoon = unpaid.filter((d: any) => {
       const dueDate = new Date(d.dueDate + 'T00:00:00');
       const diffTime = dueDate.getTime() - today.getTime();
       const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
       return diffDays > 0 && diffDays <= 7;
     }).length;
 
-    return { total, pending, overdue, dueToday, dueSoon };
+    return { paid, pending, overdue, dueToday, dueSoon };
   };
 
   const stats = getStats();
@@ -117,7 +129,8 @@ export const DeadlinesPage: React.FC<DeadlinesPageProps> = ({ onNavigate }) => {
     return expenseType?.name || 'Normal';
   };
 
-  const getStatusInfo = (dueDate: string) => {
+  const getStatusInfo = (dueDate: string, isPaid = false) => {
+    if (isPaid) return { status: 'paid', text: 'Pago', color: 'text-green-700', bgColor: 'bg-green-100', icon: CheckCircle };
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const deadline = new Date(dueDate + 'T00:00:00');
@@ -161,47 +174,16 @@ export const DeadlinesPage: React.FC<DeadlinesPageProps> = ({ onNavigate }) => {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Prazos</h1>
-          <p className="text-gray-600">Acompanhe seus vencimentos</p>
-        </div>
-        
-        {/* Current Month Display */}
-        <div className="flex items-center space-x-2">
-          <Calendar className="h-5 w-5 text-gray-600" />
-          <span className="text-lg font-semibold text-gray-900">
-            {monthNames[currentMonth.month]} {currentMonth.year}
-          </span>
-        </div>
-      </div>
-
-      {/* Current Month Info */}
-      <div className="card bg-blue-50 border-blue-200">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-lg font-semibold text-blue-900">
-              Mês Atual - {monthNames[currentMonth.month]} {currentMonth.year}
-            </h3>
-            <p className="text-sm text-blue-700">
-              Prazos do mês atual (atualização automática)
-            </p>
-          </div>
-          <Calendar className="h-8 w-8 text-blue-500" />
-        </div>
-      </div>
-
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-4">
         <div className="card">
           <div className="flex items-center">
             <div className="flex-shrink-0 p-2 rounded-lg bg-primary-50">
               <Calendar className="h-6 w-6 text-primary-600" />
             </div>
             <div className="ml-4 flex-1">
-              <p className="text-sm font-medium text-gray-600">Total</p>
-              <p className="text-2xl font-bold text-gray-900">{stats.total}</p>
+              <p className="text-sm font-medium text-gray-600">Pago</p>
+              <p className="text-2xl font-bold text-gray-900">{stats.paid}</p>
             </div>
           </div>
         </div>
@@ -242,31 +224,52 @@ export const DeadlinesPage: React.FC<DeadlinesPageProps> = ({ onNavigate }) => {
           </div>
         </div>
 
-        <div className="card">
-          <div className="flex items-center">
-            <div className="flex-shrink-0 p-2 rounded-lg bg-yellow-50">
-              <Clock className="h-6 w-6 text-yellow-600" />
-            </div>
-            <div className="ml-4 flex-1">
-              <p className="text-sm font-medium text-gray-600">Vence em 7 dias</p>
-              <p className="text-2xl font-bold text-gray-900">{stats.dueSoon}</p>
-            </div>
-          </div>
-        </div>
       </div>
 
       {/* Deadlines List */}
-      <div className="card">
+      <div className="card overflow-hidden p-0">
         {deadlines.length === 0 ? (
           <div className="text-center py-8">
             <Calendar className="h-12 w-12 text-gray-400 mx-auto mb-4" />
             <p className="text-gray-500">
-              Nenhum prazo encontrado para {monthNames[currentMonth.month]} {currentMonth.year}.
+              Nenhum prazo encontrado para {periodLabel}.
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full">
+          <>
+          <div className="space-y-3 p-3 md:hidden">
+            {deadlines.map((deadline: any) => {
+              const statusInfo = getStatusInfo(deadline.dueDate, deadline.type === 'expense' && deadline.isPaid);
+              const StatusIcon = statusInfo.icon;
+              return (
+                <article key={deadline.id} className={`rounded-xl border border-gray-200 bg-white p-4 shadow-sm ${deadline.type === 'expense' && deadline.isPaid ? 'opacity-50 line-through' : ''}`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs text-gray-500">Vencimento: {formatDate(deadline.dueDate)}</p>
+                      <div className="mt-1 flex items-start gap-2">
+                        {deadline.type === 'income' ? <TrendingUp className="mt-0.5 h-4 w-4 shrink-0 text-success-500" /> : <TrendingDown className="mt-0.5 h-4 w-4 shrink-0 text-danger-500" />}
+                        <p className="break-words font-semibold text-gray-900">{deadline.description}</p>
+                      </div>
+                    </div>
+                    <span className={`shrink-0 font-bold ${deadline.type === 'income' ? 'text-success-600' : 'text-danger-600'}`}>
+                      {deadline.type === 'income' ? '+' : '-'}{formatCurrency(deadline.amount)}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <span className="text-sm text-gray-600">{getCategoryName(deadline.category)}</span>
+                    <span className="text-gray-300">·</span>
+                    <span className="text-sm text-gray-600">{deadline.type === 'income' ? 'Receita' : getExpenseTypeName(deadline.expenseType)}</span>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-3 border-t border-gray-100 pt-3">
+                    <span className={`inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ${statusInfo.bgColor} ${statusInfo.color}`}><StatusIcon className="mr-1 h-3 w-3" />{statusInfo.text}</span>
+                    {deadline.type === 'expense' && <label className="flex items-center gap-2 text-sm font-medium text-gray-700"><input type="checkbox" aria-label={`Marcar ${deadline.description} como paga`} checked={deadline.isPaid} onChange={(event) => finance.updateTransaction(deadline.transactionId, { isPaid: event.target.checked })} className="h-4 w-4 accent-primary-600" />Pago</label>}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+          <div className="hidden overflow-x-auto p-4 md:block">
+            <table className="w-full min-w-[600px]">
               <thead>
                 <tr className="border-b border-gray-200">
                   <th className="text-left py-3 px-4 font-medium text-gray-700">Descrição</th>
@@ -274,16 +277,17 @@ export const DeadlinesPage: React.FC<DeadlinesPageProps> = ({ onNavigate }) => {
                   <th className="text-left py-3 px-4 font-medium text-gray-700">Tipo</th>
                   <th className="text-left py-3 px-4 font-medium text-gray-700">Vencimento</th>
                   <th className="text-left py-3 px-4 font-medium text-gray-700">Status</th>
+                  <th className="text-center py-3 px-4 font-medium text-gray-700">Pago</th>
                   <th className="text-right py-3 px-4 font-medium text-gray-700">Valor</th>
                 </tr>
               </thead>
               <tbody>
                 {deadlines.map((deadline: any) => {
-                  const statusInfo = getStatusInfo(deadline.dueDate);
+                  const statusInfo = getStatusInfo(deadline.dueDate, deadline.type === 'expense' && deadline.isPaid);
                   const StatusIcon = statusInfo.icon;
                   
                   return (
-                    <tr key={deadline.id} className="border-b border-gray-100 hover:bg-gray-50">
+                    <tr key={deadline.id} className={`border-b border-gray-100 hover:bg-gray-50 ${deadline.type === 'expense' && deadline.isPaid ? 'opacity-50 line-through' : ''}`}>
                       <td className="py-3 px-4">
                         <div className="flex items-center">
                           <TrendingDown className="h-4 w-4 text-danger-500 mr-2" />
@@ -307,12 +311,15 @@ export const DeadlinesPage: React.FC<DeadlinesPageProps> = ({ onNavigate }) => {
                           {statusInfo.text}
                         </span>
                       </td>
+                      <td className="py-3 px-4 text-center">
+                        {deadline.type === 'expense' ? <input type="checkbox" aria-label={`Marcar ${deadline.description} como paga`} checked={deadline.isPaid} onChange={(event) => finance.updateTransaction(deadline.transactionId, { isPaid: event.target.checked })} className="h-4 w-4 accent-primary-600" /> : <span className="text-gray-300">—</span>}
+                      </td>
                       <td className="py-3 px-4 text-right">
                         <span className={`font-semibold ${
                           deadline.type === 'income' ? 'text-success-600' : 'text-danger-600'
                         }`}>
                           {deadline.type === 'income' ? '+' : '-'}
-                          R$ {deadline.amount.toFixed(2)}
+                          {formatCurrency(deadline.amount)}
                         </span>
                       </td>
                     </tr>
@@ -321,13 +328,18 @@ export const DeadlinesPage: React.FC<DeadlinesPageProps> = ({ onNavigate }) => {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 
       {/* Edit Form */}
-      {editingDeadline && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 w-full max-w-md">
+      {editingDeadline && createPortal(
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black bg-opacity-50 transition-opacity"
+            onClick={() => setEditingDeadline(null)}
+          />
+          <div className="relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-lg bg-white p-5 shadow-xl sm:p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Editar Prazo</h3>
             <div className="space-y-4">
               <div>
@@ -356,11 +368,9 @@ export const DeadlinesPage: React.FC<DeadlinesPageProps> = ({ onNavigate }) => {
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Valor
                 </label>
-                <input
-                  type="number"
-                  step="0.01"
+                <CurrencyInput
                   value={editingDeadline.amount}
-                  onChange={(e) => setEditingDeadline({ ...editingDeadline, amount: parseFloat(e.target.value) || 0 })}
+                  onChange={(amount) => setEditingDeadline({ ...editingDeadline, amount })}
                   className="input w-full"
                 />
               </div>
@@ -384,6 +394,8 @@ export const DeadlinesPage: React.FC<DeadlinesPageProps> = ({ onNavigate }) => {
             </div>
           </div>
         </div>
+        ,
+        document.body,
       )}
     </div>
   );

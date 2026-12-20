@@ -1,22 +1,33 @@
-import { useState } from 'react';
-import { Plus, Edit, Trash2, TrendingUp, TrendingDown, Calendar } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Plus, Edit, Trash2, TrendingUp, TrendingDown, CalendarDays, ChevronDown } from 'lucide-react';
+import { addMonths, format } from 'date-fns';
 import { useFinance } from '../hooks/useFinance';
 import { Transaction, Category } from '../types';
-import { TransactionForm } from '../components/TransactionForm';
+import { TransactionForm, TransactionFormSubmission } from '../components/TransactionForm';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { formatCurrency, formatDate, getCategoryColor } from '../utils/helpers';
 
 interface TransactionsPageProps {
   onNavigate: (page: string) => void;
+  newTransactionRequest: number;
+  onNewTransactionRequestHandled: () => void;
 }
 
-export const TransactionsPage = ({ onNavigate }: TransactionsPageProps) => {
+export const TransactionsPage = ({ onNavigate, newTransactionRequest, onNewTransactionRequestHandled }: TransactionsPageProps) => {
   const finance = useFinance();
   const [showForm, setShowForm] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
-  const [filter, setFilter] = useState<'all' | 'income' | 'expense'>('all');
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [transactionToDelete, setTransactionToDelete] = useState<Transaction | null>(null);
+  const [showPeriodFilter, setShowPeriodFilter] = useState(false);
+
+  useEffect(() => {
+    if (newTransactionRequest > 0) {
+      setEditingTransaction(null);
+      setShowForm(true);
+      onNewTransactionRequestHandled();
+    }
+  }, [newTransactionRequest, onNewTransactionRequestHandled]);
 
   // Nomes dos meses
   const monthNames = [
@@ -28,12 +39,23 @@ export const TransactionsPage = ({ onNavigate }: TransactionsPageProps) => {
   const availableYears = finance.getAvailableYears();
   const availableMonths = finance.getAvailableMonths();
 
-  const handleAddTransaction = (transaction: Omit<Transaction, 'id' | 'createdAt'>) => {
-    finance.addTransaction(transaction);
+  const handleAddTransaction = ({ recurrenceCount, ...transaction }: TransactionFormSubmission) => {
+    const count = recurrenceCount ?? 1;
+    const baseDate = new Date(`${transaction.date.slice(0, 10)}T00:00:00`);
+    const baseDueDate = transaction.dueDate
+      ? new Date(`${transaction.dueDate.slice(0, 10)}T00:00:00`)
+      : undefined;
+    for (let index = 0; index < count; index += 1) {
+      finance.addTransaction({
+        ...transaction,
+        date: format(addMonths(baseDate, index), 'yyyy-MM-dd'),
+        dueDate: baseDueDate ? format(addMonths(baseDueDate, index), 'yyyy-MM-dd') : undefined,
+      });
+    }
     setShowForm(false);
   };
 
-  const handleEditTransaction = (transaction: Omit<Transaction, 'id' | 'createdAt'>) => {
+  const handleEditTransaction = ({ recurrenceCount: _recurrenceCount, ...transaction }: TransactionFormSubmission) => {
     if (editingTransaction) {
       finance.updateTransaction(editingTransaction.id, transaction);
       setEditingTransaction(null);
@@ -54,19 +76,17 @@ export const TransactionsPage = ({ onNavigate }: TransactionsPageProps) => {
   };
 
   // Funções para navegar entre anos e meses
-  const handleYearChange = (year: number) => {
+  const handleYearChange = (year: number | null) => {
     finance.setSelectedYear(year);
-    // Resetar mês quando mudar o ano
-    finance.setSelectedMonth(null);
   };
 
-  const handleMonthChange = (month: number) => {
+  const handleMonthChange = (month: number | null) => {
     finance.setSelectedMonth(month);
   };
 
   const filteredTransactions = finance.filteredTransactions().filter((t: Transaction) => {
     // Filtro por tipo
-    if (filter !== 'all' && t.type !== filter) return false;
+    if (finance.transactionTypeFilter !== 'all' && t.type !== finance.transactionTypeFilter) return false;
     return true;
   });
 
@@ -87,25 +107,22 @@ export const TransactionsPage = ({ onNavigate }: TransactionsPageProps) => {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Transações</h1>
-          <p className="text-gray-600">Gerencie suas entradas e saídas</p>
-        </div>
-        <button
-          onClick={() => setShowForm(true)}
-          className="btn btn-primary flex items-center"
-        >
-          <Plus className="h-4 w-4 mr-2" />
-          Nova Transação
-        </button>
-      </div>
-
-      {/* Filters */}
-      <div className="space-y-4">
-        {/* Year and Month Filters */}
-        <div className="flex items-center space-x-3">
+      {/* Period filter */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+        <div className="relative">
+          <button type="button" onClick={() => setShowPeriodFilter((open) => !open)} className="flex min-h-11 items-center gap-2 rounded-xl border border-primary-500 bg-white px-4 py-2 font-bold text-primary-600 shadow-sm hover:bg-primary-50">
+            <CalendarDays className="h-4 w-4" />
+            {finance.selectedYear !== null && finance.selectedMonth !== null
+              ? `${monthNames[finance.selectedMonth]} ${finance.selectedYear}`
+              : finance.selectedYear !== null ? `Ano ${finance.selectedYear}`
+              : finance.selectedMonth !== null ? `${monthNames[finance.selectedMonth]} (todos os anos)`
+              : 'Todos os períodos'}
+            <ChevronDown className="h-4 w-4" />
+          </button>
+          {showPeriodFilter && <>
+          <button type="button" aria-label="Fechar filtro" onClick={() => setShowPeriodFilter(false)} className="fixed inset-0 z-10 cursor-default" />
+          <div className="absolute left-0 z-20 mt-2 grid w-64 gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-lg">
           {/* Year Filter */}
           <div className="flex flex-col space-y-1">
             <label className="text-sm font-medium text-gray-700">
@@ -113,10 +130,13 @@ export const TransactionsPage = ({ onNavigate }: TransactionsPageProps) => {
             </label>
             <select
               value={finance.selectedYear || ''}
-              onChange={(e) => handleYearChange(Number(e.target.value))}
-              className="input max-w-xs"
+              onChange={(e) => handleYearChange(e.target.value ? Number(e.target.value) : null)}
+              className="input w-full"
             >
               <option value="">Todos os anos</option>
+              {finance.selectedYear !== null && !availableYears.includes(finance.selectedYear) && (
+                <option value={finance.selectedYear}>{finance.selectedYear} (filtro preservado)</option>
+              )}
               {availableYears.map((year) => (
                 <option key={year} value={year}>
                   {year}
@@ -125,118 +145,33 @@ export const TransactionsPage = ({ onNavigate }: TransactionsPageProps) => {
             </select>
           </div>
 
-          {/* Month Filter - Always visible */}
-          <div className="flex flex-col space-y-1">
-            <label className="text-sm font-medium text-gray-700">
-              Mês:
-            </label>
-            <select
-              value={finance.selectedMonth !== null ? finance.selectedMonth : ''}
-              onChange={(e) => handleMonthChange(Number(e.target.value))}
-              className="input max-w-xs"
-            >
+          <div className="flex gap-2">
+            <select value={finance.selectedMonth !== null ? finance.selectedMonth : ''} onChange={(e) => handleMonthChange(e.target.value ? Number(e.target.value) : null)} className="input w-full">
               <option value="">Todos os meses</option>
-              {availableMonths.map((month) => (
-                <option key={month} value={month}>
-                  {monthNames[month]}
-                </option>
-              ))}
+              {finance.selectedMonth !== null && !availableMonths.includes(finance.selectedMonth) && <option value={finance.selectedMonth}>{monthNames[finance.selectedMonth]} (filtro preservado)</option>}
+              {availableMonths.map((month) => <option key={month} value={month}>{monthNames[month]}</option>)}
             </select>
           </div>
-
-          {/* Clear Filters - Always visible */}
-          <div className="flex flex-col space-y-1">
-            <label className="text-sm font-medium text-gray-700">
-              &nbsp;
-            </label>
-            <button
-              onClick={() => {
-                finance.setSelectedYear(null);
-                finance.setSelectedMonth(null);
-              }}
-              className="px-3 py-2 text-sm text-gray-600 hover:text-gray-800 border border-gray-300 rounded-md bg-white"
-            >
-              Limpar
-            </button>
           </div>
+          </>}
         </div>
-
-        {/* Type Filters */}
-        <div className="flex space-x-4">
-          <button
-            onClick={() => setFilter('all')}
-            className={`px-4 py-2 rounded-lg font-medium ${
-              filter === 'all'
-                ? 'bg-primary-500 text-white'
-                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-            }`}
-          >
-            Todas
-          </button>
-          <button
-            onClick={() => setFilter('income')}
-            className={`px-4 py-2 rounded-lg font-medium flex items-center ${
-              filter === 'income'
-                ? 'bg-success-500 text-white'
-                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-            }`}
-          >
-            <TrendingUp className="h-4 w-4 mr-2" />
-            Receitas
-          </button>
-          <button
-            onClick={() => setFilter('expense')}
-            className={`px-4 py-2 rounded-lg font-medium flex items-center ${
-              filter === 'expense'
-                ? 'bg-danger-500 text-white'
-                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-            }`}
-          >
-            <TrendingDown className="h-4 w-4 mr-2" />
-            Despesas
-          </button>
+        <button type="button" onClick={() => { finance.clearFilters(); setShowPeriodFilter(false); }} className="font-bold text-primary-600 hover:text-primary-700">Limpar</button>
         </div>
+        <button onClick={() => setShowForm(true)} className="btn btn-primary ml-auto hidden min-h-11 shrink-0 items-center justify-center md:flex">
+          <Plus className="mr-2 h-4 w-4" />
+          Nova Transação
+        </button>
       </div>
 
-      {/* Selected Period Info */}
-      {(finance.selectedYear || finance.selectedMonth !== null) && (
-        <div className="card bg-blue-50 border-blue-200">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-lg font-semibold text-blue-900">
-                Visualizando: {finance.selectedYear}
-                {finance.selectedMonth !== null && ` - ${monthNames[finance.selectedMonth]}`}
-              </h3>
-              <p className="text-sm text-blue-700">
-                Dados filtrados para o período selecionado
-              </p>
-            </div>
-            <Calendar className="h-8 w-8 text-blue-500" />
-          </div>
-        </div>
-      )}
-
-      {/* All Data Info - Show when no filters are applied */}
-      {!finance.selectedYear && finance.selectedMonth === null && (
-        <div className="card bg-green-50 border-green-200">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-lg font-semibold text-green-900">
-                Visualizando: Todos os dados
-              </h3>
-              <p className="text-sm text-green-700">
-                Dados de todas as transações sem filtros aplicados
-              </p>
-            </div>
-            <Calendar className="h-8 w-8 text-green-500" />
-          </div>
-        </div>
-      )}
-
       {/* Transactions List */}
-      <div className="card">
+      <div className="card overflow-hidden p-0">
+        <div className="flex items-end gap-2 border-b border-gray-200 px-3 pt-3">
+          <button aria-pressed={finance.transactionTypeFilter === 'all'} onClick={() => finance.setTransactionTypeFilter('all')} className={`text-sm ${finance.transactionTypeFilter === 'all' ? 'relative z-10 -mb-px min-h-11 rounded-t-lg border border-b-0 border-gray-200 bg-white px-3 py-2 font-semibold text-primary-700' : 'mb-2 min-h-9 rounded-lg border border-gray-200 bg-gray-50 px-3 py-1.5 font-medium text-gray-500 hover:bg-gray-100'}`}>Todas</button>
+          <button aria-pressed={finance.transactionTypeFilter === 'income'} onClick={() => finance.setTransactionTypeFilter('income')} className={`flex items-center text-sm ${finance.transactionTypeFilter === 'income' ? 'relative z-10 -mb-px min-h-11 rounded-t-lg border border-b-0 border-gray-200 bg-white px-3 py-2 font-semibold text-primary-700' : 'mb-2 min-h-9 rounded-lg border border-gray-200 bg-gray-50 px-3 py-1.5 font-medium text-gray-500 hover:bg-gray-100'}`}><TrendingUp className="mr-1.5 h-4 w-4" />Receitas</button>
+          <button aria-pressed={finance.transactionTypeFilter === 'expense'} onClick={() => finance.setTransactionTypeFilter('expense')} className={`flex items-center text-sm ${finance.transactionTypeFilter === 'expense' ? 'relative z-10 -mb-px min-h-11 rounded-t-lg border border-b-0 border-gray-200 bg-white px-3 py-2 font-semibold text-primary-700' : 'mb-2 min-h-9 rounded-lg border border-gray-200 bg-gray-50 px-3 py-1.5 font-medium text-gray-500 hover:bg-gray-100'}`}><TrendingDown className="mr-1.5 h-4 w-4" />Despesas</button>
+        </div>
         {filteredTransactions.length === 0 ? (
-          <div className="text-center py-8">
+          <div className="p-6 text-center">
             <p className="text-gray-500">
               {finance.selectedYear && finance.selectedMonth !== null
                 ? `Nenhuma transação encontrada para ${monthNames[finance.selectedMonth]}.`
@@ -245,8 +180,36 @@ export const TransactionsPage = ({ onNavigate }: TransactionsPageProps) => {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full">
+          <>
+          <div className="space-y-3 p-3 md:hidden">
+            {filteredTransactions.map((transaction: Transaction) => (
+              <article key={transaction.id} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs text-gray-500">{formatDate(transaction.date)}</p>
+                    <div className="mt-1 flex items-start gap-2">
+                      {transaction.type === 'income' ? <TrendingUp className="mt-0.5 h-4 w-4 shrink-0 text-success-500" /> : <TrendingDown className="mt-0.5 h-4 w-4 shrink-0 text-danger-500" />}
+                      <p className="break-words font-semibold text-gray-900">{transaction.description}</p>
+                    </div>
+                  </div>
+                  <span className={`shrink-0 font-bold ${transaction.type === 'income' ? 'text-success-600' : 'text-danger-600'}`}>
+                    {transaction.type === 'income' ? '+' : '-'}{formatCurrency(transaction.amount)}
+                  </span>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <span className="inline-flex rounded-full px-2 py-1 text-xs font-medium" style={{ backgroundColor: `${getCategoryColor(transaction.category, finance.categories)}20`, color: getCategoryColor(transaction.category, finance.categories) }}>{getCategoryName(transaction.category)}</span>
+                  {transaction.type === 'income' ? <span className="text-xs font-medium text-success-600">Receita</span> : <span className="inline-flex rounded-full px-2 py-1 text-xs font-medium" style={{ backgroundColor: `${getExpenseTypeColor(transaction.expenseType || 'normal')}20`, color: getExpenseTypeColor(transaction.expenseType || 'normal') }}>{getExpenseTypeName(transaction.expenseType || 'normal')}</span>}
+                </div>
+                {transaction.dueDate && <p className="mt-3 text-sm text-gray-600">Vencimento: <span className="font-medium text-gray-900">{formatDate(transaction.dueDate)}</span></p>}
+                <div className="mt-3 flex justify-end gap-4 border-t border-gray-100 pt-3">
+                  <button onClick={() => setEditingTransaction(transaction)} className="inline-flex items-center gap-1 text-sm font-medium text-gray-600" aria-label={`Editar ${transaction.description}`}><Edit className="h-4 w-4" />Editar</button>
+                  <button onClick={() => handleDeleteTransaction(transaction)} className="inline-flex items-center gap-1 text-sm font-medium text-danger-600" aria-label={`Excluir ${transaction.description}`}><Trash2 className="h-4 w-4" />Excluir</button>
+                </div>
+              </article>
+            ))}
+          </div>
+          <div className="hidden overflow-x-auto p-4 md:block">
+            <table className="w-full min-w-[680px]">
               <thead>
                 <tr className="border-b border-gray-200">
                   <th className="text-left py-3 px-4 font-medium text-gray-700">Data</th>
@@ -348,6 +311,7 @@ export const TransactionsPage = ({ onNavigate }: TransactionsPageProps) => {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 
